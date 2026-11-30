@@ -15,7 +15,7 @@ class DirectAudioPluginImpl : DirectAudioPlugin {
 
     override fun supports(wineVersion: String?): Boolean = DirectAudioContract.supportsWine(wineVersion)
 
-    override fun prepare(context: Context, wineLibPath: String): DirectAudioLaunch? {
+    override fun prepare(context: Context, wineLibPath: String, winePrefixPath: String): DirectAudioLaunch? {
         val page = android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)
         val sdk = if (page >= 16384) "sdk35" else "sdk28"
         val bundled = File(context.filesDir, "tuning-modules/${DirectAudioContract.MODULE_ID}/wine/$sdk")
@@ -36,6 +36,15 @@ class DirectAudioPluginImpl : DirectAudioPlugin {
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "Could not copy the driver into ${wineLib.path}", t)
+            }
+        }
+        val prefix = File(winePrefixPath)
+        if (prefix.isDirectory) {
+            try {
+                copyFile(pe64, File(prefix, "drive_c/windows/system32/winedirectaudio.drv"))
+                copyFile(pe32, File(prefix, "drive_c/windows/syswow64/winedirectaudio.drv"))
+            } catch (t: Throwable) {
+                Log.w(TAG, "Could not copy the driver into the prefix", t)
             }
         }
         return DirectAudioLaunch(
