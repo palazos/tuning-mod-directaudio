@@ -7,7 +7,7 @@ import com.winlator.cmod.directaudio.api.DirectAudioLaunch
 import com.winlator.cmod.directaudio.api.DirectAudioPlugin
 import java.io.File
 
-/** Installs the glibc Wine driver path and the relay binary. The shell execs the relay. */
+/** Installs the bionic Wine driver next to this Proton. This Proton's ntdll is bionic, so the glibc relay build cannot load. */
 class DirectAudioPluginImpl : DirectAudioPlugin {
     override fun attach(context: Context) {}
 
@@ -15,55 +15,47 @@ class DirectAudioPluginImpl : DirectAudioPlugin {
 
     override fun supports(wineVersion: String?): Boolean = DirectAudioContract.supportsWine(wineVersion)
 
-    override fun prepare(context: Context): DirectAudioLaunch? {
-        val root = File(context.filesDir, "tuning-modules/${DirectAudioContract.MODULE_ID}")
-        val wine = File(root, "wine")
-        val unix = File(wine, "aarch64-unix/winedirectaudio.so")
-        val pe64 = File(wine, "aarch64-windows/winedirectaudio.drv")
-        val pe32 = File(wine, "i386-windows/winedirectaudio.drv")
+    override fun prepare(context: Context, wineLibPath: String): DirectAudioLaunch? {
+        val page = android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)
+        val sdk = if (page >= 16384) "sdk35" else "sdk28"
+        val bundled = File(context.filesDir, "tuning-modules/${DirectAudioContract.MODULE_ID}/wine/$sdk")
+        val unix = File(bundled, "aarch64-unix/winedirectaudio.so")
+        val pe64 = File(bundled, "aarch64-windows/winedirectaudio.drv")
+        val pe32 = File(bundled, "i386-windows/winedirectaudio.drv")
         if (!unix.isFile || !pe64.isFile || !pe32.isFile) {
-            Log.w(TAG, "Wine driver files missing under ${wine.path}")
+            Log.w(TAG, "Wine driver files missing under ${bundled.path}")
             return null
         }
-        val relaySrc = File(root, "lib/arm64-v8a/${DirectAudioContract.RELAY_LIB}")
-        if (!relaySrc.isFile) {
-            Log.w(TAG, "Relay binary missing at ${relaySrc.path}")
-            return null
+        val wineLib = File(wineLibPath)
+        if (wineLib.isDirectory) {
+            try {
+                copyFile(unix, File(wineLib, "aarch64-unix/winedirectaudio.so"))
+                copyFile(pe64, File(wineLib, "aarch64-windows/winedirectaudio.drv"))
+                if (File(wineLib, "i386-windows").isDirectory) {
+                    copyFile(pe32, File(wineLib, "i386-windows/winedirectaudio.drv"))
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Could not copy the driver into ${wineLib.path}", t)
+            }
         }
-        val runDir = File(context.filesDir, "directaudio")
-        if (!runDir.isDirectory && !runDir.mkdirs()) return null
-        val relay = File(runDir, DirectAudioContract.RELAY_LIB)
-        if (!copyExecutable(relaySrc, relay)) return null
-        val socket = File(runDir, "relay.sock")
-        // A leftover name is not a listener. Unlink so the new helper can bind it.
-        socket.delete()
-        val home = context.filesDir.absolutePath
         return DirectAudioLaunch(
-            wineDllPath = wine.absolutePath,
-            relaySocket = socket.absolutePath,
-            relayCommand = "${relay.absolutePath} --socket ${socket.absolutePath}",
-            relayEnv = listOf("HOME=$home", "TMPDIR=$home"),
+            wineDllPath = bundled.absolutePath,
+            relaySocket = "",
+            relayCommand = "",
+            relayEnv = emptyList(),
         )
     }
 
-    private fun copyExecutable(src: File, dst: File): Boolean {
+    private fun copyFile(src: File, dst: File) {
+        dst.parentFile?.mkdirs()
         val tmp = File(dst.parentFile, dst.name + ".new")
-        return try {
-            src.inputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
-            tmp.setReadable(true, false)
-            tmp.setExecutable(true, false)
-            if (!tmp.renameTo(dst)) {
-                tmp.copyTo(dst, overwrite = true)
-                tmp.delete()
-            }
-            dst.setReadable(true, false)
-            dst.setExecutable(true, false)
-            dst.isFile
-        } catch (t: Throwable) {
+        src.inputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+        tmp.setReadable(true, false)
+        if (!tmp.renameTo(dst)) {
+            tmp.copyTo(dst, overwrite = true)
             tmp.delete()
-            Log.w(TAG, "Could not install relay binary", t)
-            false
         }
+        dst.setReadable(true, false)
     }
 
     private companion object {
