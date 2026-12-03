@@ -1,30 +1,19 @@
-# tuning-mod-directaudio
+# Direct Audio
 
-Winlator Tuning **Direct Audio** module.
+Bannerlator's audio driver for Proton 11. Game sound goes through AAudio, and the game can use the microphone when that switch is on.
 
-## Dual purpose
+Open the shortcut, or the container, and go to General. Set Audio Driver to Direct Audio. The shortcut wins if both are set. The microphone switch is on that same card. The gear next to the driver picks the buffer.
 
-1. **Development / sync** — Kotlin that installs Bannerlator's in-process Wine 11 driver.
-2. **On-demand install** — users install `directaudio-module.zip` from GitHub Releases via **Tuning Modules**.
+![Audio driver set to Direct Audio, microphone on](docs/shortcut-audio.png)
 
-## Installable package (`directaudio-module.zip`)
+- Low latency, about 25 ms.
+- Auto, about 33 ms. This is the one it starts with.
+- Balanced, about 47 ms.
+- Stable, about 84 ms.
+- Custom, from 4 to 80 ms.
 
-```
-module.json
-runtime.jar
-SOURCE.txt
-lib/arm64-v8a/libdirectaudiorelay.so
-wine/aarch64-unix/winedirectaudio.so
-wine/aarch64-windows/winedirectaudio.drv
-wine/i386-windows/winedirectaudio.drv
-```
+It only shows up on Proton 11 arm64ec. The driver you already had stays until you pick Direct Audio.
 
-The driver is Bannerlator's in-process Wine 11 build (`SOURCE.txt`). This Proton's ntdll is bionic, so Wine opens AAudio itself. Proton 11 arm64ec only. The microphone switch is off until the user turns it on. Buffer presets are Low latency, Auto, Balanced, Stable, and Custom, and the in-game audio panel can change the buffer while a game is running.
+In a game the sidebar has Audio. Pick a preset and tap Apply. The game keeps running, and the shortcut remembers it.
 
-The description in `module.json` is the sentence shown on the Modules screen.
-
-## Product wiring
-
-- Catalog id: `directaudio`
-- Install path: `files/tuning-modules/directaudio/`
-- APK keeps SPI (`directaudio-api`) and `DirectAudioBridge` only
+![Buffer set to Auto](docs/ingame-buffer.jpg)
